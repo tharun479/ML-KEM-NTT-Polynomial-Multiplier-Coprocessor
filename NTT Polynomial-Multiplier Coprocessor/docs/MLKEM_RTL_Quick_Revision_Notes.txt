@@ -1,0 +1,159 @@
+ML-KEM NTT POLYNOMIAL MULTIPLIER COPROCESSOR
+QUICK REVISION NOTES — RTL PROJECT
+
+1. PROJECT IN ONE MINUTE
+- Computes h(X) = f(X) * g(X) in Zq[X]/(X^256 + 1), q = 3329.
+- Each polynomial has 256 coefficients; each coefficient is 12 bits (canonical 0..3328).
+- Uses NTT to turn polynomial multiplication into transform -> 128 degree-1 base multiplications -> inverse transform.
+- Host access is through AXI4-Lite registers. Optional DMA moves coefficient data between system memory and the coprocessor.
+- Main RTL flow: AXI/control -> poly_multiplier -> NTT engine / basemul -> BRAM result -> AXI readback or DMA.
+
+2. ARITHMETIC MODULES
+mod_add
+- Combinational (no clock): sum a+b, subtract q once if sum >= q.
+- For valid inputs 0..q-1, one correction is sufficient.
+
+mod_sub
+- Combinational: computes a-b; if subtraction underflows, adds q.
+- Output remains in 0..q-1 for valid inputs.
+
+mod_mul
+- Computes a*b mod q using Barrett reduction.
+- M = floor(2^24/q) = 5039; approximate quotient t = (a*b*M) >> 24.
+- Remainder estimate r = a*b - t*q; correct once if r >= q.
+- q=3329=2048+1024+256+1, so t*q is built from shifts/adds.
+- IMPORTANT RTL TIMING: this module is registered/pipelined (product register, quotient-product register, result register), not purely combinational; latency is about 3 clock edges.
+
+basemul
+- Multiplies two degree-1 pieces modulo (X^2 - gamma):
+  c0 = a0*b0 + gamma*a1*b1 mod q
+  c1 = a0*b1 + a1*b0 mod q
+- Uses parallel mod_mul units and aligned registers/valid pipeline.
+- Gamma is the NTT twiddle-derived factor for that pair; same gamma is used for that base pair.
+- Produces the two coefficients of each degree-1 product.
+
+3. NTT DATAPATH
+butterfly
+- One registered datapath supports both directions; mode selects operation.
+- Forward Cooley-Tukey (CT): t=b*w; lo=a+t; hi=a-t (all mod q).
+- Inverse Gentleman-Sande (GS) in this RTL: lo=a+b; hi=(b-a)*w (mod q).
+- Inputs/outputs are coefficient residues; valid_in/valid_out track pipeline data.
+
+twiddle_rom
+- Synchronous ROM with 128 precomputed zeta/twiddle values.
+- Address comes from ntt_addr_gen; ROM output has 1-cycle read latency.
+- Values follow the project's FIPS-203 bit-reversed zeta ordering.
+
+ntt_addr_gen
+- Generates addr_lo, addr_hi, twiddle address and layer index for each butterfly.
+- start initializes first pair; advance moves to next pair; pair_valid indicates a pair is available; ntt_done pulses after final pair.
+- Forward length sequence: 128,64,32,16,8,4,2.
+- Inverse traverses the layers in reverse: 2,4,8,16,32,64,128.
+- Each of 7 layers contains 128 butterfly pairs: 7*128 = 896 operations per transform.
+- Twiddle is constant within a group; address generator changes it when the group/layer requires.
+
+poly_bram
+- 256 x 12-bit true dual-port synchronous RAM.
+- Two ports allow coefficient read/write scheduling by the NTT engine or external interface.
+- Read latency is 1 cycle; writes are synchronous.
+- Same-address simultaneous writes from both ports must be avoided .
+
+ntt_engine
+- Executes the 7 NTT/INTT layers, controls addresses, twiddle ROM, butterfly and BRAM writes.
+- Uses ping-pong between external Work BRAM and internal Scratch BRAM: source/destination swap each layer.
+- Layer parity determines which memory is read and which is written.
+- Forward result is reported in Scratch BRAM.
+- Inverse transform includes scaling by N_INV = 256^-1 mod 3329 = 3303; scaling is folded into the final write pipeline (not a separate 256-coefficient pass).
+- Project reported about 940 cycles forward and about 943 cycles inverse+scaling; exact count depends on configured pipeline/stall parameters.
+
+4. POLYNOMIAL MULTIPLIER CONTROLLER
+poly_multiplier
+- Top-level computation FSM coordinates input copies, transforms, basemul and final INTT.
+- Internal memories: BRAM F (input f), BRAM G (input g), Temp (stores NTT(f)), Work and Scratch (NTT working/result buffers).
+- Main sequence:
+  IDLE -> COPY_F -> NTT_F -> SAVE_FHAT -> COPY_G -> NTT_G
+  -> BASEMUL -> INTT -> DONE.
+- f is transformed and saved; g is transformed; corresponding degree-1 pairs are multiplied; product is inverse transformed/scaled.
+- Result h has 256 coefficients and is made available through the external coefficient read port.
+- cycle_count measures core execution; busy/done indicate operation status.
+
+5. HOST CONTROL / AXI
+axi_lite_coprocessor
+- AXI4-Lite slave for control/status, coefficient loading/reading, cycle count and interrupt enable/done status.
+- Register map:
+  0x00 CONTROL; 0x04 STATUS; 0x08 CYCLES; 0x0C ADDR_PTR;
+  0x10 COEFF_F; 0x14 COEFF_G; 0x18 COEFF_OUT; 0x1C VERSION.
+- Address pointer supports coefficient indexing/auto-increment behavior.
+- CONTROL start launches the core; STATUS reports busy/done; completion can raise irq when enabled.
+- AXI channels use VALID/READY handshakes; write response and read response complete transactions.
+
+mlkem_coprocessor_top
+- Connects AXI-Lite slave to poly_multiplier.
+- Routes coefficient writes/reads to the core's external BRAM interface.
+- Exposes core_start, core_busy, core_done, cycle_count and irq.
+
+6. DMA + INTERRUPTS (DMA-ENABLED WRAPPER)
+ntt_dma
+- Autonomous system-memory <-> coprocessor coefficient mover.
+- DMA direction selects load-to-coprocessor or store-result-to-memory.
+- Reads via AXI AR/R; writes via AXI AW/W/B handshakes.
+- Transfers coefficient words, waits for synchronous BRAM read latency, asserts busy during transfer and pulses done at completion.
+- DMA controller must respect AXI READY/VALID and coprocessor BRAM access timing.
+
+interrupt_ctrl
+- Sticky status bits: bit0 coprocessor done, bit1 DMA done, bit2 error.
+- IER masks which status bits can interrupt; ICR clears corresponding status bits.
+- irq_out = OR(ISR & IER). Status remains set until cleared (unless reset).
+
+mlkem_dma_coproc_top
+- Extended system wrapper with core AXI-Lite and DMA register/control path.
+- Selects/dispatches host AXI transactions to core registers or DMA registers.
+- Connects DMA to coprocessor coefficient ports; DMA owns the core BRAM interface while active, otherwise host coefficient access is selected.
+- Integrates interrupt controller and exposes DMA/core status and IRQ.
+
+7. SOC / SUPPORT MODULES IN THE PROJECT
+axi_arbiter_2m
+- Arbitrates two AXI masters for a shared downstream interface; only one master is granted at a time per channel/transaction.
+
+axi_demux / axi_demux_4s
+- Routes an AXI transaction from one master to one selected slave based on address/selection; returns response from the selected path.
+
+axi_mailbox
+- Small message/data handoff block between system-side components; used for simple inter-block communication.
+
+picorv32
+- PicoRV32 RV32 CPU used as host processor in the hybrid SoC; programs registers and handles status/interrupts.
+
+simpleuart
+- Lightweight UART peripheral for serial console/debug communication.
+
+pl_hybrid_soc / soc_top
+- SoC integration: connects CPU, AXI interconnect/peripherals and programmable-logic coprocessor interface.
+- soc_top is the system-level top; pl_hybrid_soc groups the hybrid CPU/PL-side structure.
+
+8. DATAFLOW / CONNECTIONS TO REMEMBER
+CPU or external AXI master
+  -> AXI-Lite control/register interface
+  -> core_start and coefficient BRAM access
+  -> poly_multiplier FSM
+  -> NTT engine:
+       address generator -> twiddle ROM
+       Work/Scratch BRAM <-> butterfly pipeline -> layer writeback
+  -> NTT(f) stored in Temp; NTT(g) in working buffer
+  -> basemul on 128 coefficient pairs
+  -> inverse NTT + 3303 scaling
+  -> final h coefficients in Scratch/Work result path
+  -> AXI coefficient readback OR DMA writes result to system memory
+  -> done/status/interrupt to host.
+
+9. VIVA / QUICK FACTS
+- q=3329; n=256; coefficients are 12-bit.
+- 7 layers, 128 butterflies per layer, 896 butterflies per transform.
+- Forward transform: CT; inverse: GS + multiply by 3303.
+- Barrett constant: 5039.
+- N_INV: 3303.
+- Degree-1 base multiplication: modulo X^2-gamma.
+- BRAM and twiddle ROM are synchronous (read latency matters for controller stalls).
+- AXI-Lite is for control/status and coefficient access; DMA is for bulk transfer.
+- VALID/READY handshake means a transfer occurs when both are high on the same clock.
+- Avoid simultaneous same-address dual-port BRAM writes.

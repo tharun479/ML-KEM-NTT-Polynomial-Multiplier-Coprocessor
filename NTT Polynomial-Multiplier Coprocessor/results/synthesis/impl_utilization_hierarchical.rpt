@@ -1,0 +1,49 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
+| Date         : Wed Nov 25 09:44:46 2026
+| Host         : LAPTOP-FP40NCFK running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -file results/synthesis/impl_utilization_hierarchical.rpt
+| Design       : mlkem_coprocessor_top
+| Device       : xc7z010clg400-1
+| Speed File   : -1
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++---------------------------+----------------------+------------+------------+---------+------+-----+--------+--------+------------+
+|          Instance         |        Module        | Total LUTs | Logic LUTs | LUTRAMs | SRLs | FFs | RAMB36 | RAMB18 | DSP Blocks |
++---------------------------+----------------------+------------+------------+---------+------+-----+--------+--------+------------+
+| mlkem_coprocessor_top     |                (top) |       1086 |       1058 |       0 |   28 | 961 |      0 |      6 |         18 |
+|   (mlkem_coprocessor_top) |                (top) |          0 |          0 |       0 |    0 |  18 |      0 |      0 |          0 |
+|   u_axi_slave             | axi_lite_coprocessor |         59 |         59 |       0 |    0 |  95 |      0 |      0 |          0 |
+|   u_poly_mul_core         |      poly_multiplier |       1028 |       1000 |       0 |   28 | 848 |      0 |      6 |         18 |
+|     (u_poly_mul_core)     |      poly_multiplier |         93 |         93 |       0 |    0 | 233 |      0 |      0 |          0 |
+|     u_basemul             |              basemul |        337 |        320 |       0 |   17 | 217 |      0 |      0 |         10 |
+|       (u_basemul)         |              basemul |         34 |         17 |       0 |   17 | 104 |      0 |      0 |          0 |
+|       u_a0b0              |           mod_mul_10 |         50 |         50 |       0 |    0 |  13 |      0 |      0 |          2 |
+|       u_a0b1              |           mod_mul_11 |         59 |         59 |       0 |    0 |  25 |      0 |      0 |          2 |
+|       u_a1b0              |           mod_mul_12 |         50 |         50 |       0 |    0 |  25 |      0 |      0 |          2 |
+|       u_a1b1              |           mod_mul_13 |         50 |         50 |       0 |    0 |  25 |      0 |      0 |          2 |
+|       u_a1b1g             |           mod_mul_14 |         59 |         59 |       0 |    0 |  25 |      0 |      0 |          2 |
+|     u_ntt                 |           ntt_engine |        574 |        563 |       0 |   11 | 398 |      0 |      2 |          8 |
+|       (u_ntt)             |           ntt_engine |         51 |         41 |       0 |   10 | 144 |      0 |      0 |          0 |
+|       u_addr_gen          |         ntt_addr_gen |        131 |        131 |       0 |    0 |  50 |      0 |      0 |          0 |
+|       u_butterfly         |            butterfly |        259 |        258 |       0 |    1 | 152 |      0 |      0 |          4 |
+|         (u_butterfly)     |            butterfly |         73 |         72 |       0 |    1 | 102 |      0 |      0 |          0 |
+|         u_mul_fw          |            mod_mul_6 |         70 |         70 |       0 |    0 |  25 |      0 |      0 |          2 |
+|         u_mul_gs          |            mod_mul_7 |         63 |         63 |       0 |    0 |  25 |      0 |      0 |          2 |
+|       u_scale_hi_mul      |              mod_mul |         50 |         50 |       0 |    0 |  25 |      0 |      0 |          2 |
+|       u_scale_lo_mul      |            mod_mul_3 |         50 |         50 |       0 |    0 |  25 |      0 |      0 |          2 |
++---------------------------+----------------------+------------+------------+---------+------+-----+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+
