@@ -256,9 +256,12 @@ Refer to `Demo.txt` for additional demonstration commands.
 
 ---
 
-## 👨‍💻 Author
+## 👨‍💻 Authors
 
-**[Banoth Tharun]**
+**Team Members**
+
+- BANOTH THARUN
+- KAUSHAL KUMAR
 
 B.Tech – Microelectronics & VLSI  
 IIT Mandi
